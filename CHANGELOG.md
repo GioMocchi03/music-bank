@@ -3,6 +3,16 @@
 Release pubbliche: [GitHub Releases](https://github.com/GioMocchi03/music-bank/releases).
 Il numero di build Android è distinto dalla versione leggibile.
 
+## 1.3.22 — 2026-12-01 · build 36
+
+### Corretto
+
+- Android Auto: collegando il telefono con l'app chiusa, Android Auto restava con la
+  rotellina e l'app sul telefono rimaneva ferma sul logo. Il servizio aspettava il
+  primo caricamento del catalogo per rispondere alla richiesta iniziale dell'auto,
+  mentre Media3 teneva bloccato il thread principale che doveva completarlo. Ora la
+  radice del catalogo viene restituita subito.
+
 ## 1.3.21 — 2026-11-24 · build 35
 
 ### Corretto
