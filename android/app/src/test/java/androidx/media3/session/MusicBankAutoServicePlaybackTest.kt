@@ -16,6 +16,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutorService
 
 /** A third-party MediaBrowser still browses and drives playback through the exported session. */
 @RunWith(RobolectricTestRunner::class)
@@ -87,6 +89,32 @@ class MusicBankAutoServicePlaybackTest {
       settle { browser.mediaItemCount == 2 }
     } finally {
       browser.release()
+      service.destroy()
+    }
+  }
+
+  @Test fun legacyAutoRootDoesNotWaitForTheMainThread() {
+    val context = RuntimeEnvironment.getApplication()
+    File(context.filesDir, "music-bank-auto-catalog.json").writeText(json)
+    val service = Robolectric.buildService(MusicBankAutoService::class.java)
+    // Hold the first catalogue load, as a multi-megabyte catalogue does on a real cold start.
+    val loadHeld = CountDownLatch(1)
+    val loader = MusicBankAutoService::class.java.getDeclaredField("catalogueLoader")
+      .apply { isAccessible = true }.get(service.get()) as ExecutorService
+    loader.execute { loadHeld.await() }
+    service.create()
+    val controllerInfo = MediaSession.ControllerInfo.createTestOnlyControllerInfo(
+      "com.example.other", 0, 0, 0, 0, false, Bundle.EMPTY, false,
+    )
+    val session = service.get().onGetSession(controllerInfo)!!
+    try {
+      // MediaLibraryServiceLegacyStub.onGetRoot runs on the main thread and blocks on this
+      // future, so it must complete without the main looper running (cold start from Auto).
+      val root = (session.impl as MediaLibrarySessionImpl).onGetLibraryRootOnHandler(controllerInfo, null)
+      assertTrue(root.isDone)
+      assertEquals("music-bank-root", root.get().value!!.mediaId)
+    } finally {
+      loadHeld.countDown()
       service.destroy()
     }
   }

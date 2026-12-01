@@ -172,12 +172,14 @@ class MusicBankAutoService : MediaLibraryService() {
       session: MediaLibrarySession,
       browser: MediaSession.ControllerInfo,
       params: LibraryParams?,
-    ): ListenableFuture<LibraryResult<MediaItem>> = whenReady { catalogue ->
-      return@whenReady Futures.immediateFuture(LibraryResult.ofItem(catalogue.root, LibraryParams.Builder()
+    ): ListenableFuture<LibraryResult<MediaItem>> =
+      // The root never depends on the catalogue: answer at once. Media3's legacy onGetRoot
+      // (Android Auto) blocks the main thread on this future, while the first catalogue load
+      // completes on the main thread, so waiting here froze both Android Auto and the app.
+      Futures.immediateFuture(LibraryResult.ofItem(current().root, LibraryParams.Builder()
         .setExtras(Bundle().apply {
           putBoolean("android.media.browse.SEARCH_SUPPORTED", true)
         }).build()))
-    }
 
     override fun onGetChildren(
       session: MediaLibrarySession,
