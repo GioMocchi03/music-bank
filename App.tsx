@@ -10,7 +10,6 @@ import {
   useAudioPlayerStatus,
 } from 'expo-audio';
 import { StatusBar } from 'expo-status-bar';
-import * as Updates from 'expo-updates';
 import {
   createContext,
   cloneElement,
@@ -28,6 +27,7 @@ import {
   BackHandler,
   Image,
   Linking,
+  Modal,
   PanResponder,
   Platform,
   Pressable,
@@ -93,12 +93,10 @@ import {
 import {
   APP_BUILD,
   APP_VERSION,
-  clearGithubReleaseToken,
-  compareVersions,
-  fetchLatestPrivateRelease,
-  GithubRelease,
   PRIVATE_RELEASES_URL,
 } from './src/updates/githubUpdates';
+import { useAppUpdates } from './src/updates/useAppUpdates';
+import { openGithubRelease } from './src/updates/openGithubRelease';
 import {
   isAlbumFolderPlaylist,
   isPlaylistOwnedBy,
@@ -204,6 +202,7 @@ export default function App() {
 }
 
 function MusicBankApp() {
+  const updates = useAppUpdates();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const compact = width < 760;
@@ -1281,6 +1280,10 @@ function MusicBankApp() {
     detail?.type === 'genre'
       ? detail.genre
       : detailAlbum?.name ?? detailArtist?.name ?? detailPlaylist?.name ?? '';
+  const canShowUpdateNotice = !(
+    actionsOpen || clearDownloadsOpen || createPlaylistOpen || disconnectOpen || eqOpen
+    || managePlaylistOpen || playerOpen || playlistPickerOpen || queueOpen || sleepOpen || speedOpen
+  );
 
   return (
     <QueueActionsContext.Provider value={{ onAdd: (song) => { void enqueueSong(song, false); } }}>
@@ -1382,6 +1385,7 @@ function MusicBankApp() {
           ) : tab === 'settings' ? (
             <SettingsScreen
               section={settingsSection}
+              updates={updates}
               connected={connected}
               offlineCount={offlineTracks.length}
               songCount={songs.length}
@@ -1838,6 +1842,16 @@ function MusicBankApp() {
           setClearDownloadsOpen(false);
         }}
       />
+      {canShowUpdateNotice && (
+        <UpdateNotice
+          updates={updates}
+          onOpenSettings={() => {
+            setDetail(null);
+            setTab('settings');
+            setSettingsSection('updates');
+          }}
+        />
+      )}
     </SafeAreaView>
     </OfflineContext.Provider>
     </QueueActionsContext.Provider>
@@ -2818,6 +2832,7 @@ function ConnectionScreen({
 
 function SettingsScreen({
   section,
+  updates,
   connected,
   offlineCount,
   downloadsBusy,
@@ -2837,6 +2852,7 @@ function SettingsScreen({
   onShareDiagnostics,
 }: {
   section: SettingsSection;
+  updates: ReturnType<typeof useAppUpdates>;
   connected: boolean;
   offlineCount: number;
   downloadsBusy: boolean;
@@ -2888,7 +2904,7 @@ function SettingsScreen({
             <SettingsActionRow icon="sync" title="Sincronizzazione completa" subtitle={`${songCount} brani · album, artisti, generi, playlist e radio`} value={busy ? 'In corso…' : 'Avvia'} disabled={busy} onPress={onSync} />
           </View>
         )}
-        {section === 'updates' && <UpdateSettings />}
+        {section === 'updates' && <UpdateSettings updates={updates} />}
         {section === 'about' && (
           <View style={styles.settingsActionGroup}>
             <SettingsActionRow icon="information-outline" title="Music Bank" subtitle={Platform.OS === 'ios' ? `Versione ${APP_VERSION} · build iOS` : Platform.OS === 'web' ? `Versione ${APP_VERSION} · web` : `Versione ${APP_VERSION} · build Android ${APP_BUILD}`} value="Condividi" onPress={onShareDiagnostics} />
@@ -2947,63 +2963,61 @@ function SettingsScreen({
   );
 }
 
-function UpdateSettings() {
-  const [checking, setChecking] = useState(false);
-  const [applying, setApplying] = useState(false);
-  const [status, setStatus] = useState('');
-  const [release, setRelease] = useState<GithubRelease | null>(null);
+function UpdateNotice({ updates, onOpenSettings }: {
+  updates: ReturnType<typeof useAppUpdates>;
+  onOpenSettings: () => void;
+}) {
+  const [openFailed, setOpenFailed] = useState(false);
+  const { noticeRelease, noticeOta, dismissNotice } = updates;
+  if (!noticeRelease && !noticeOta) return null;
+  function close() {
+    setOpenFailed(false);
+    dismissNotice();
+  }
+  return (
+    <Modal transparent animationType="fade" onRequestClose={close}>
+      <View style={styles.sheetOverlay}>
+        <Pressable style={styles.scrim} onPress={close} />
+        <SafeAreaView style={styles.sheet} edges={['bottom']} accessibilityViewIsModal>
+          <View style={styles.sheetHandle} />
+          <Text accessibilityRole="header" style={styles.sheetTitle}>
+            {noticeRelease && noticeOta ? 'Aggiornamenti disponibili' : 'Aggiornamento disponibile'}
+          </Text>
+          {noticeRelease && (
+            <Pressable accessibilityRole="button" style={styles.actionRow} onPress={() => {
+              void openGithubRelease(noticeRelease.url).then(close).catch(() => setOpenFailed(true));
+            }}>
+              <MaterialCommunityIcons name="github" size={22} color={lime} />
+              <Text style={styles.actionText}>Scarica la versione {noticeRelease.version} da GitHub</Text>
+            </Pressable>
+          )}
+          {openFailed && <Text accessibilityRole="alert" style={styles.statusText}>Impossibile aprire GitHub. Riprova.</Text>}
+          {noticeOta && (
+            <Pressable accessibilityRole="button" style={styles.actionRow} onPress={() => {
+              close();
+              onOpenSettings();
+            }}>
+              <MaterialCommunityIcons name="update" size={22} color={lime} />
+              <Text style={styles.actionText}>Apri Impostazioni per l’aggiornamento OTA</Text>
+            </Pressable>
+          )}
+          <Pressable accessibilityRole="button" style={styles.actionRow} onPress={close}>
+            <MaterialCommunityIcons name="clock-outline" size={22} color={lime} />
+            <Text style={styles.actionText}>Più tardi</Text>
+          </Pressable>
+        </SafeAreaView>
+      </View>
+    </Modal>
+  );
+}
 
-  const check = useCallback(async () => {
-    setChecking(true);
-    setStatus('Controllo dell’ultima release pubblica…');
-    setRelease(null);
-    try {
-      const latest = await fetchLatestPrivateRelease();
-      setRelease(latest);
-      const comparison = compareVersions(latest.version, APP_VERSION);
-      setStatus(comparison > 0
-        ? `Aggiornamento ${latest.version} disponibile.`
-        : comparison === 0
-          ? 'Music Bank è aggiornato.'
-          : `La versione installata è più recente della release ${latest.version}.`);
-    } catch (error) {
-      setStatus(error instanceof Error ? error.message : String(error));
-    } finally {
-      setChecking(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    void clearGithubReleaseToken().catch(() => {});
-    if (active) void check();
-    return () => { active = false; };
-  }, [check]);
-
-  const applyOverTheAirUpdate = useCallback(async () => {
-    if (!Updates.isEnabled) {
-      setStatus('Aggiornamenti automatici non disponibili in questa build.');
-      return;
-    }
-    setApplying(true);
-    setStatus('Controllo aggiornamento dell’app…');
-    try {
-      const result = await Updates.checkForUpdateAsync();
-      if (!result.isAvailable) {
-        setStatus('L’app è già aggiornata.');
-        return;
-      }
-      setStatus('Scaricamento aggiornamento…');
-      await Updates.fetchUpdateAsync();
-      setStatus('Aggiornamento scaricato. Riavvio dell’app…');
-      await Updates.reloadAsync();
-    } catch (error) {
-      setStatus(error instanceof Error ? error.message : 'Aggiornamento non riuscito.');
-    } finally {
-      setApplying(false);
-    }
-  }, []);
-
+function UpdateSettings({ updates }: { updates: ReturnType<typeof useAppUpdates> }) {
+  const { release, githubChecking, githubStatus, checkGithub, otaEnabled, otaAvailable, otaPending, otaApplying, otaStatus, applyOta } = updates;
+  const [openFailed, setOpenFailed] = useState(false);
+  function openRelease(url: string) {
+    setOpenFailed(false);
+    void openGithubRelease(url).catch(() => setOpenFailed(true));
+  }
   return (
     <View style={styles.settingsActionGroup}>
       <SettingsActionRow icon="cellphone-check" title="Versione installata" subtitle={`Music Bank ${APP_VERSION} · build ${APP_BUILD}`} value="Installata" onPress={() => {}} />
@@ -3014,20 +3028,29 @@ function UpdateSettings() {
           : Platform.OS === 'web'
           ? 'La webapp si aggiorna da sola quando la riapri dopo una nuova pubblicazione sul server.'
           : 'Controlla la release ufficiale senza account o token. L’installazione dell’APK richiede sempre la conferma di Android.'}</Text>
-        <Pressable disabled={checking} style={[styles.syncButton, checking && styles.buttonDisabled]} onPress={() => void check()}>
-          {checking ? <ActivityIndicator size="small" color="#10130B" /> : <MaterialCommunityIcons name="update" size={21} color="#10130B" />}
-          <Text style={styles.syncButtonText}>{checking ? 'Controllo…' : 'Controlla aggiornamenti'}</Text>
+        <Pressable disabled={githubChecking} style={[styles.syncButton, githubChecking && styles.buttonDisabled]} onPress={() => void checkGithub()}>
+          {githubChecking ? <ActivityIndicator size="small" color="#10130B" /> : <MaterialCommunityIcons name="update" size={21} color="#10130B" />}
+          <Text style={styles.syncButtonText}>{githubChecking ? 'Controllo…' : 'Controlla aggiornamenti'}</Text>
         </Pressable>
-        <Pressable disabled={checking || applying} style={[styles.syncButton, (checking || applying) && styles.buttonDisabled]} onPress={() => void applyOverTheAirUpdate()}>
-          {applying ? <ActivityIndicator size="small" color="#10130B" /> : <MaterialCommunityIcons name="download-circle" size={21} color="#10130B" />}
-          <Text style={styles.syncButtonText}>{applying ? 'Aggiornamento…' : 'Scarica aggiornamento app'}</Text>
-        </Pressable>
-        {!!status && <Text style={styles.statusText}>{status}</Text>}
+        {!!githubStatus && <Text style={styles.statusText}>{githubStatus}</Text>}
       </View>
-      {release && compareVersions(release.version, APP_VERSION) > 0 && (
-        <SettingsActionRow icon="download-circle" title={release.name} subtitle={release.apkName ?? `Versione ${release.version}`} value="Apri" onPress={() => void Linking.openURL(release.url)} />
+      {release && (
+        <SettingsActionRow icon="download-circle" title={release.name} subtitle={release.apkName ?? `Versione ${release.version}`} value="Apri" onPress={() => openRelease(release.url)} />
       )}
-      <SettingsActionRow icon="open-in-new" title="Apri le release" subtitle={Platform.OS === 'ios' ? 'Pagina delle release ufficiali' : 'Download pubblico dell’APK e del checksum'} value="GitHub" onPress={() => void Linking.openURL(PRIVATE_RELEASES_URL)} />
+      <SettingsActionRow icon="open-in-new" title="Apri le release" subtitle="Pagina delle release ufficiali" value="GitHub" onPress={() => openRelease(PRIVATE_RELEASES_URL)} />
+      {openFailed && <Text accessibilityRole="alert" style={styles.statusText}>Impossibile aprire GitHub. Riprova.</Text>}
+      {otaEnabled && (
+        <View style={styles.updateCard}>
+          <Text style={styles.settingsRowTitle}>Aggiornamento OTA</Text>
+          <Pressable disabled={otaApplying} style={[styles.syncButton, otaApplying && styles.buttonDisabled]} onPress={() => void applyOta()}>
+            {otaApplying ? <ActivityIndicator size="small" color="#10130B" /> : <MaterialCommunityIcons name="download-circle" size={21} color="#10130B" />}
+            <Text style={styles.syncButtonText}>
+              {otaApplying ? 'Aggiornamento…' : otaPending ? 'Riavvia e aggiorna' : otaAvailable ? 'Scarica aggiornamento OTA' : 'Controlla e aggiorna'}
+            </Text>
+          </Pressable>
+          {!!otaStatus && <Text style={styles.statusText}>{otaStatus}</Text>}
+        </View>
+      )}
     </View>
   );
 }
