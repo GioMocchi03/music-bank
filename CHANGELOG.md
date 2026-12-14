@@ -3,6 +3,16 @@
 Release pubbliche: [GitHub Releases](https://github.com/GioMocchi03/music-bank/releases).
 Il numero di build Android è distinto dalla versione leggibile.
 
+## 1.3.23 — 2026-12-14 · build 37
+
+### Aggiunto
+
+- Pop-up per le nuove release. Gli avvisi GitHub aprono la pagina della versione
+  disponibile. Gli avvisi OTA su Android e iOS aprono Impostazioni → Aggiornamenti
+  per avviare il download.
+- «Più tardi» chiude l’avviso per quell’aggiornamento. Un nuovo aggiornamento può
+  generare un altro avviso.
+
 ## 1.3.22 — 2026-12-01 · build 36
 
 ### Corretto
