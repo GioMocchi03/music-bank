@@ -1183,9 +1183,20 @@ function MusicBankApp() {
       setMessage('Collega il server di questo brano per modificarne i preferiti.');
       return;
     }
+    if (!bootstrapReady || syncInFlightRef.current || disconnectingRef.current) {
+      setMessage('Attendi il completamento del caricamento della libreria prima di modificare i preferiti.');
+      return;
+    }
+    const syncedAt = lastFullSyncAtRef.current;
     const shouldStar = !song.starred;
     try {
       await client.setStarred(song.id, shouldStar);
+      // A sync may have started while the server was updating the heart.
+      if (disconnectingRef.current || clientRef.current !== client) return;
+      if (syncInFlightRef.current || syncedAt !== lastFullSyncAtRef.current) {
+        setMessage('Preferito aggiornato sul server. Sincronizza per aggiornare la libreria locale.');
+        return;
+      }
       const starred = shouldStar ? new Date().toISOString() : undefined;
       setQueue((current) =>
         current.map((item) =>
@@ -1206,7 +1217,7 @@ function MusicBankApp() {
         playlists,
         songs: nextSongs,
         radios,
-        syncedAt: lastFullSyncAtRef.current,
+        syncedAt,
       }).catch(() => setMessage('Preferito aggiornato sul server · cache locale da aggiornare.'));
     } catch (error) {
       setMessage(error instanceof Error ? error.message : String(error));
