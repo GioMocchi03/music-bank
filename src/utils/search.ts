@@ -9,10 +9,10 @@ export function hasAlbums(artist: { albumCount?: number | string }): boolean {
 export function normalizeSearchText(value: string): string {
   return value
     .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[\u0300-\u036f\ufe00-\ufe0f\u{e0100}-\u{e01ef}]/gu, '')
     .toLocaleLowerCase('it')
-    .replace(/[’'`]/g, ' ')
-    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/[ʼ’'`]/g, ' ')
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
     .trim();
 }
 

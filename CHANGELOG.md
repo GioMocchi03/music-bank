@@ -3,6 +3,19 @@
 Release pubbliche: [GitHub Releases](https://github.com/GioMocchi03/music-bank/releases).
 Il numero di build Android è distinto dalla versione leggibile.
 
+## 1.3.25 — 2026-12-16 · build 39
+
+In **Libreria → Preferiti** trovi per primi i brani a cui hai messo il cuore
+più di recente. Puoi invertire l’ordine o scegliere titolo, artista o album.
+I brani senza data di aggiunta compaiono in fondo agli elenchi cronologici.
+
+Cerca tra i preferiti per titolo, artista, album e genere, anche combinando
+più parole. La ricerca riconosce anche alfabeti non latini e diverse forme
+di apostrofo.
+
+Corretto un problema che poteva far sparire un preferito dalla libreria
+locale quando aggiungevi due brani in rapida successione.
+
 ## 1.3.24 — 2026-12-16 · build 38
 
 ### Corretto

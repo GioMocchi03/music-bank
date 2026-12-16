@@ -63,3 +63,7 @@ test('esclude gli artisti senza album ma tiene quelli senza conteggio', () => {
   assert.equal(hasAlbums({ albumCount: 5 }), true);
   assert.equal(hasAlbums({}), true);
 });
+
+test('i selettori di presentazione non interrompono il filtro per album', () => {
+  assert.equal(normalizeSearchText('Solo \u2764\ufe0f musica'), 'solo musica');
+});
