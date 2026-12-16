@@ -58,6 +58,7 @@ import { connectionSourceKey, downloadJobLabel, downloadKey, DownloadJob, Downlo
 import { clearHistory, HistoryEntry, loadHistory, rememberPlayed } from './src/storage/historyStore';
 import { clearLibrary, loadLibrary, loadLibraryPreview, saveLibrary } from './src/storage/libraryStore';
 import { startupMark } from './src/utils/startupMetrics';
+import { filterFavorites, sortFavorites, type FavoriteOrder } from './src/utils/favorites';
 import { emptyLibraryIndex, libraryTracks, prepareLibraryIndex, type LibraryIndex } from './src/utils/libraryIndex';
 import { appendToQueue, insertNextInQueue, moveQueueItem, movedQueueIndex, removeQueueItem, removedQueueIndex, nextQueueIndex, previousQueueIndex, type RepeatMode } from './src/player/queue';
 import { configureWebEqualizer, isAppleMobileWeb } from './src/player/webEqualizer';
@@ -232,7 +233,11 @@ function MusicBankApp() {
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [personalPlaylistIds, setPersonalPlaylistIds] = useState<Set<string>>(new Set());
   const [{ songs, favoriteSongs }, setTracks] = useState(() => libraryTracks([]));
-  const setSongs = useCallback((tracks: Song[]) => setTracks(libraryTracks(tracks)), []);
+  const latestSongsRef = useRef(songs);
+  const setSongs = useCallback((tracks: Song[]) => {
+    latestSongsRef.current = tracks;
+    setTracks(libraryTracks(tracks));
+  }, []);
   const [radios, setRadios] = useState<InternetRadioStation[]>([]);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [historyReady, setHistoryReady] = useState(false);
@@ -1192,6 +1197,7 @@ function MusicBankApp() {
     }
     const syncedAt = lastFullSyncAtRef.current;
     const shouldStar = !song.starred;
+    const starred = shouldStar ? new Date().toISOString() : undefined;
     try {
       await client.setStarred(song.id, shouldStar);
       // A sync may have started while the server was updating the heart.
@@ -1200,7 +1206,6 @@ function MusicBankApp() {
         setMessage('Preferito aggiornato sul server. Sincronizza per aggiornare la libreria locale.');
         return;
       }
-      const starred = shouldStar ? new Date().toISOString() : undefined;
       setQueue((current) =>
         current.map((item) =>
           downloadKey(item, activeSourceKey) === downloadKey(song, activeSourceKey)
@@ -1208,7 +1213,8 @@ function MusicBankApp() {
             : item,
         ),
       );
-      const nextSongs = songs.map((item) => (item.id === song.id ? { ...item, starred } : item));
+      // Other hearts may have changed while this request was in flight.
+      const nextSongs = latestSongsRef.current.map((item) => (item.id === song.id ? { ...item, starred } : item));
       setSongs(nextSongs);
       void updateAndroidAutoFavorite(song.id, starred).catch(() =>
         setMessage('Preferito aggiornato · catalogo Android Auto da aggiornare.'),
@@ -2259,12 +2265,7 @@ function LibraryScreen({
       )}
       {mode === 'favorites' && (
         !favoriteSongs ? <LoadingState text="Preparazione preferiti…" /> : favoriteSongs.length
-          ? <CollectionPager
-              items={favoriteSongs}
-              pageSize={100}
-              label="preferiti"
-              renderPage={(page, offset) => <TrackList songs={page} onPlay={(index) => onSong(favoriteSongs, offset + index)} onMore={onMoreSong} />}
-            />
+          ? <FavoriteTracks songs={favoriteSongs} onSong={onSong} onMoreSong={onMoreSong} />
           : <EmptyState icon="heart-outline" title="Nessun preferito" text="Aggiungi un cuore dal player o dal menu del brano." />
       )}
       {mode === 'offline' && (
@@ -3147,7 +3148,7 @@ function CollectionPager<T>({
   const totalPages = Math.max(1, Math.ceil(items.length / pageSize));
   const safePage = Math.min(page, totalPages - 1);
   const offset = safePage * pageSize;
-  const identity = collectionIdentity(items);
+  const identity = useMemo(() => collectionIdentity(items), [items]);
 
   useEffect(() => {
     setPage(0);
@@ -3275,6 +3276,63 @@ function CollectionDownloadAction({ songs, kind }: { songs: Song[]; kind: 'album
       title={complete ? `${kind === 'album' ? 'Album' : 'Playlist'} disponibile offline` : active ? 'Download in corso…' : failed ? 'Riprova brani mancanti' : `Scarica ${kind}`}
       subtitle={`${saved} di ${uniqueSongs.length} brani scaricati`}
       disabled={!uniqueSongs.length || complete || active} onPress={() => onDownloadMany(uniqueSongs)} />
+  );
+}
+
+function FavoriteTracks({ songs, onSong, onMoreSong }: {
+  songs: Song[];
+  onSong: (songs: Song[], index: number) => void;
+  onMoreSong: (song: Song) => void;
+}) {
+  const [query, setQuery] = useState('');
+  const [order, setOrder] = useState<FavoriteOrder>('recent');
+  const sorted = useMemo(() => sortFavorites(songs, order), [songs, order]);
+  const results = useMemo(() => filterFavorites(sorted, query), [sorted, query]);
+  const options: Array<[FavoriteOrder, string, IconName]> = [
+    ['recent', 'Più recenti', 'sort-calendar-descending'],
+    ['oldest', 'Meno recenti', 'sort-calendar-ascending'],
+    ['title', 'Titolo', 'music-note'],
+    ['artist', 'Artista', 'account-music-outline'],
+    ['album', 'Album', 'album'],
+  ];
+  return (
+    <>
+      <View style={styles.searchBox}>
+        <MaterialCommunityIcons name="magnify" size={23} color="#85838E" />
+        <TextInput
+          accessibilityLabel="Filtra preferiti"
+          placeholder="Titolo, artista, album o genere"
+          placeholderTextColor="#686671"
+          value={query}
+          onChangeText={setQuery}
+          style={styles.searchInput}
+        />
+        {!!query && <IconButton icon="close-circle" label="Cancella filtro" onPress={() => setQuery('')} small />}
+      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.searchFilters}>
+        {options.map(([id, label, icon]) => {
+          const active = order === id;
+          return (
+            <Pressable key={id} accessibilityRole="button" accessibilityState={{ selected: active }}
+              style={[styles.searchFilter, active && styles.searchFilterActive]} onPress={() => setOrder(id)}>
+              <MaterialCommunityIcons name={icon} size={18} color={active ? '#10130B' : '#A09EAA'} />
+              <Text style={[styles.searchFilterText, active && styles.searchFilterTextActive]}>{label}</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+      <Text style={styles.filterSummary}>{results.length} di {songs.length} preferiti</Text>
+      {results.length ? (
+        <CollectionPager
+          items={results}
+          pageSize={100}
+          label="preferiti"
+          renderPage={(page, offset) => <TrackList songs={page} onPlay={(index) => onSong(results, offset + index)} onMore={onMoreSong} />}
+        />
+      ) : (
+        <EmptyState icon="magnify" title="Nessun preferito trovato" text="Cambia o cancella il filtro." />
+      )}
+    </>
   );
 }
 
