@@ -106,11 +106,11 @@ function deleteMeta(): void {
   } catch {}
 }
 
-function writeMeta(meta: CatalogMeta): void {
+async function writeMeta(meta: CatalogMeta): Promise<void> {
   try {
     const file = new File(Paths.document, META_FILE_NAME);
     file.create({ overwrite: true, intermediates: true });
-    file.write(JSON.stringify(meta));
+    await file.write(JSON.stringify(meta));
   } catch {
     // Senza marcatore il catalogo viene semplicemente rigenerato al prossimo avvio.
   }
@@ -221,10 +221,10 @@ async function writeCatalog(songs: Song[], client: NavidromeClient, metadata?: C
   const temporary = new File(Paths.document, `${FILE_NAME}.tmp`);
   try {
     temporary.create({ overwrite: true, intermediates: true });
-    temporary.write(contents);
+    await temporary.write(contents);
     await temporary.move(destination, { overwrite: true });
     if (metadata?.syncedAt !== undefined) {
-      writeMeta({
+      await writeMeta({
         version: CATALOG_VERSION,
         syncedAt: metadata.syncedAt,
         credentials: client.credentialFingerprint(),
@@ -278,7 +278,7 @@ export function updateAndroidAutoFavorite(songId: string, starred?: string): Pro
     const temporary = new File(Paths.document, `${FILE_NAME}.tmp`);
     try {
       temporary.create({ overwrite: true, intermediates: true });
-      temporary.write(JSON.stringify(catalog));
+      await temporary.write(JSON.stringify(catalog));
       await temporary.move(destination, { overwrite: true });
       await refreshAndroidAutoCatalog();
     } finally {

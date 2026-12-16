@@ -29,7 +29,7 @@ function components(onAdd: (song: unknown) => void = () => {}) {
     ...React, exports, require, setTimeout,
     View: 'View', Text: 'Text', Pressable: 'Pressable', ScrollView: 'ScrollView', SafeAreaView: 'SafeAreaView',
     TextInput: 'TextInput', SectionTitle: () => null, PlaylistEmptyRow: () => null,
-    EmptyState: () => null,
+    EmptyState: 'EmptyState', CollectionPager: 'CollectionPager',
     LoadingState: ({ text }: { text: string }) => React.createElement('Text', null, text),
     partitionPlaylists: () => { throw new Error('La hub non deve suddividere le playlist'); },
     MaterialCommunityIcons: 'Icon', Artwork: () => null, DownloadIndicator: () => null,
@@ -77,9 +77,8 @@ test('riaprire la Libreria riusa gli indici senza scansionare brani, album o pla
     },
   });
   const index = emptyLibraryIndex();
-  index.favoriteSongs = [song];
   index.years = [2024];
-  const props = { mode: 'hub', index, indexReady: true, albums: noScan, songs: noScan,
+  const props = { mode: 'hub', index, favoriteSongs: [song], indexReady: true, albums: noScan, songs: noScan,
     playlists: noScan, artists: [], genres: [], radios: [], offlineTracks: [],
     username: 'demo', personalPlaylistIds: new Set(), connected: true, onMode() {} };
   for (let visit = 0; visit < 3; visit++) {
@@ -87,8 +86,14 @@ test('riaprire la Libreria riusa gli indici senza scansionare brani, album o pla
     assert.ok(view.root.findAll((node) => String(node.type) === 'Text' && node.children.includes('Preferiti')).length);
     await act(async () => view.unmount());
   }
-  const pending = await render(c.LibraryScreen, { ...props, mode: 'favorites', indexReady: false });
+  const favorites = { ...props, mode: 'favorites', indexReady: false };
+  const pending = await render(c.LibraryScreen, { ...favorites, favoriteSongs: null });
   assert.ok(pending.root.findAll((node) => String(node.type) === 'Text' && node.children.includes('Preparazione preferiti…')).length);
+  await act(async () => pending.update(React.createElement(c.LibraryScreen, favorites)));
+  const pager = pending.root.find((node) => String(node.type) === 'CollectionPager');
+  assert.deepEqual(pager.props.items, [song]);
+  await act(async () => pending.update(React.createElement(c.LibraryScreen, { ...favorites, favoriteSongs: [] })));
+  assert.equal(pending.root.find((node) => String(node.type) === 'EmptyState').props.title, 'Nessun preferito');
   await act(async () => pending.unmount());
 });
 

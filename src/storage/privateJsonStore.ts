@@ -47,7 +47,7 @@ export async function writePrivateJson<T>(fileName: string, value: T, legacyKey?
   const destination = new File(Paths.document, fileName);
   const temporary = new File(Paths.document, `${fileName}.tmp`);
   temporary.create({ overwrite: true, intermediates: true });
-  temporary.write(serialized);
+  await temporary.write(serialized);
   await temporary.move(destination, { overwrite: true });
 
   if (legacyKey) {

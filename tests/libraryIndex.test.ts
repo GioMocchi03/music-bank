@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { forEachInSlices } from '../src/utils/backgroundWork.ts';
-import { prepareLibraryIndex } from '../src/utils/libraryIndex.ts';
+import { libraryTracks, prepareLibraryIndex } from '../src/utils/libraryIndex.ts';
 import type { Album, Artist, Song } from '../src/subsonic/NavidromeClient.ts';
 
 test('cede il thread prima di lavorare e tra blocchi di una libreria grande', async () => {
@@ -49,7 +49,7 @@ test('prepara ricerca, preferiti, anni e lookup senza modificare la libreria', a
   const before = JSON.stringify({ albums, artists, songs });
   const index = (await prepareLibraryIndex(albums, artists, songs))!;
   assert.equal(index.songsById.get('s1'), songs[0]);
-  assert.deepEqual(index.favoriteSongs, [songs[0]]);
+  assert.deepEqual(libraryTracks(songs).favoriteSongs, [songs[0]]);
   assert.deepEqual(index.years, [2024, 2001]);
   assert.deepEqual([...index.yearCounts], [[2001, 2], [2024, 1]]);
   assert.equal(index.search.albums[0].text, 'citta artista');
@@ -63,10 +63,11 @@ test('annulla indici obsoleti e ricostruisce preferiti e risultati dopo un aggio
   const controller = new AbortController();
   controller.abort();
   assert.equal(await prepareLibraryIndex([], [], [{ id: 'old', title: 'Vecchio' }], controller.signal), null);
-  const old = (await prepareLibraryIndex([], [], [{ id: 'old', title: 'Vecchio', starred: 'yes' }]))!;
-  const fresh = (await prepareLibraryIndex([], [], [{ id: 'new', title: 'Nuovo' }]))!;
+  const old = libraryTracks([{ id: 'old', title: 'Vecchio', starred: 'yes' }]);
+  const tracks = libraryTracks([{ id: 'new', title: 'Nuovo' }]);
+  const fresh = (await prepareLibraryIndex([], [], tracks.songs))!;
   assert.equal(fresh.songsById.has('old'), false);
-  assert.deepEqual(fresh.favoriteSongs, []);
+  assert.deepEqual(tracks.favoriteSongs, []);
   assert.equal(fresh.search.songs[0].text, 'nuovo');
   assert.equal(old.favoriteSongs.length, 1);
   const empty = (await prepareLibraryIndex([], [], []))!;

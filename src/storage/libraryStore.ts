@@ -247,7 +247,23 @@ async function loadChunkedLibraryPreview(): Promise<LibraryPreview | null> {
   return active ? readGenerationMetadata(active.root, active.manifest) : null;
 }
 
-export async function saveLibrary(
+// Saves share the temporary manifest and remove older generations on commit.
+let pendingWrite = Promise.resolve();
+
+function enqueueWrite<T>(operation: () => Promise<T>): Promise<T> {
+  const result = pendingWrite.then(operation);
+  pendingWrite = result.then(() => {}, () => {});
+  return result;
+}
+
+export function saveLibrary(
+  snapshot: LibrarySnapshot,
+  onProgress?: (savedSongs: number, totalSongs: number) => void,
+): Promise<LibrarySnapshot> {
+  return enqueueWrite(() => writeLibrary(snapshot, onProgress));
+}
+
+async function writeLibrary(
   snapshot: LibrarySnapshot,
   onProgress?: (savedSongs: number, totalSongs: number) => void,
 ): Promise<LibrarySnapshot> {
@@ -298,7 +314,7 @@ export async function saveLibrary(
     };
     const metadataFile = new File(generation, METADATA_FILE);
     metadataFile.create();
-    metadataFile.write(JSON.stringify(metadata));
+    await metadataFile.write(JSON.stringify(metadata));
 
     for (let index = 0; index < manifest.songChunks; index += 1) {
       const start = index * SONG_CHUNK_SIZE;
@@ -307,7 +323,7 @@ export async function saveLibrary(
         .map(stripSongCover);
       const chunkFile = new File(generation, `songs-${index}.json`);
       chunkFile.create();
-      chunkFile.write(JSON.stringify(chunk));
+      await chunkFile.write(JSON.stringify(chunk));
       onProgress?.(Math.min(start + chunk.length, snapshot.songs.length), snapshot.songs.length);
     }
 
@@ -316,7 +332,7 @@ export async function saveLibrary(
 
     const manifestTemporary = new File(root, `${MANIFEST_FILE}.tmp`);
     manifestTemporary.create({ overwrite: true });
-    manifestTemporary.write(JSON.stringify(manifest));
+    await manifestTemporary.write(JSON.stringify(manifest));
     await manifestTemporary.move(manifestDestination, { overwrite: true });
     manifestCommitted = true;
 
@@ -347,7 +363,7 @@ export async function saveLibrary(
       try {
         if (previousManifest) {
           manifestDestination.create({ overwrite: true });
-          manifestDestination.write(previousManifest);
+          await manifestDestination.write(previousManifest);
         } else if (manifestDestination.exists) {
           manifestDestination.delete();
         }
@@ -362,7 +378,11 @@ export async function saveLibrary(
   }
 }
 
-export async function clearLibrary(): Promise<void> {
+export function clearLibrary(): Promise<void> {
+  return enqueueWrite(removeLibrary);
+}
+
+async function removeLibrary(): Promise<void> {
   if (Platform.OS === 'web') {
     await clearWebLibrary();
     await AsyncStorage.removeMany([WEB_KEY, LEGACY_KEY]);

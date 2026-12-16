@@ -14,7 +14,11 @@ function store(os = 'android') {
     constructor(root: string, name: string) { this.uri = `${root}/${name}`; }
     get exists() { return files.has(this.uri); }
     create() { files.set(this.uri, ''); }
-    write(value: string) { files.set(this.uri, value); }
+    async write(value: string) {
+      const uri = this.uri;
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      files.set(uri, value);
+    }
     async text() { return files.get(this.uri)!; }
     delete() { files.delete(this.uri); }
     async move(to: File, options: { overwrite?: boolean }) {

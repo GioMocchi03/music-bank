@@ -4,7 +4,6 @@ import { hasAlbums, normalizeSearchText, type SearchEntry } from './search.ts';
 
 export type LibraryIndex = {
   songsById: Map<string, Song>;
-  favoriteSongs: Song[];
   years: number[];
   yearCounts: Map<number, number>;
   search: {
@@ -14,9 +13,14 @@ export type LibraryIndex = {
   };
 };
 
+// Keep favorites available while the more expensive search index is built.
+export function libraryTracks(songs: Song[]) {
+  return { songs, favoriteSongs: songs.filter((song) => song.starred) };
+}
+
 export function emptyLibraryIndex(): LibraryIndex {
   return {
-    songsById: new Map(), favoriteSongs: [], years: [], yearCounts: new Map(),
+    songsById: new Map(), years: [], yearCounts: new Map(),
     search: { albums: [], artists: [], songs: [] },
   };
 }
@@ -44,7 +48,6 @@ export async function prepareLibraryIndex(
   }, signal)) return null;
   if (!await forEachInSlices(songs, (song) => {
     index.songsById.set(song.id, song);
-    if (song.starred) index.favoriteSongs.push(song);
     index.search.songs.push({
       item: song,
       text: normalizeSearchText(`${song.title} ${song.artist ?? ''} ${song.album ?? ''} ${song.genre ?? ''}`),
