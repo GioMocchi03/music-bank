@@ -57,7 +57,7 @@ import { connectionSourceKey, downloadJobLabel, downloadKey, DownloadJob, Downlo
 import { clearHistory, HistoryEntry, loadHistory, rememberPlayed } from './src/storage/historyStore';
 import { clearLibrary, loadLibrary, loadLibraryPreview, saveLibrary } from './src/storage/libraryStore';
 import { startupMark } from './src/utils/startupMetrics';
-import { emptyLibraryIndex, prepareLibraryIndex, type LibraryIndex } from './src/utils/libraryIndex';
+import { emptyLibraryIndex, libraryTracks, prepareLibraryIndex, type LibraryIndex } from './src/utils/libraryIndex';
 import { appendToQueue, insertNextInQueue, moveQueueItem, movedQueueIndex, removeQueueItem, removedQueueIndex, nextQueueIndex, previousQueueIndex, type RepeatMode } from './src/player/queue';
 import { configureWebEqualizer, isAppleMobileWeb } from './src/player/webEqualizer';
 import { forgetPersonalPlaylist, loadPersonalPlaylistIds, rememberPersonalPlaylist } from './src/storage/personalPlaylistStore';
@@ -230,7 +230,8 @@ function MusicBankApp() {
   const [genres, setGenres] = useState<Genre[]>([]);
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [personalPlaylistIds, setPersonalPlaylistIds] = useState<Set<string>>(new Set());
-  const [songs, setSongs] = useState<Song[]>([]);
+  const [{ songs, favoriteSongs }, setTracks] = useState(() => libraryTracks([]));
+  const setSongs = useCallback((tracks: Song[]) => setTracks(libraryTracks(tracks)), []);
   const [radios, setRadios] = useState<InternetRadioStation[]>([]);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [historyReady, setHistoryReady] = useState(false);
@@ -1460,6 +1461,7 @@ function MusicBankApp() {
                   mode={libraryMode}
                   index={libraryIndex}
                   indexReady={libraryIndexReady}
+                  favoriteSongs={!songs.length && (!bootstrapReady || busy) ? null : favoriteSongs}
                   onMode={setLibraryMode}
                   albums={albums}
                   artists={artists}
@@ -2101,6 +2103,7 @@ function LibraryScreen({
   mode,
   index,
   indexReady,
+  favoriteSongs,
   onMode,
   albums,
   artists,
@@ -2125,6 +2128,7 @@ function LibraryScreen({
   mode: LibraryMode;
   index: LibraryIndex;
   indexReady: boolean;
+  favoriteSongs: Song[] | null;
   onMode: (mode: LibraryMode) => void;
   albums: Album[];
   artists: Artist[];
@@ -2147,7 +2151,7 @@ function LibraryScreen({
   onMoreSong: (song: Song) => void;
 }) {
   const [genreQuery, setGenreQuery] = useState('');
-  const { favoriteSongs, years, yearCounts } = index;
+  const { years, yearCounts } = index;
   const filteredGenres = useMemo(() => {
     if (!genreQuery.trim()) return genres;
     const entries = genres.map((genre) => ({
@@ -2165,7 +2169,7 @@ function LibraryScreen({
     ['artists', 'account-music', 'Artisti album', `${artists.length}`],
     ['genres', 'tag-outline', 'Generi musicali', `${genres.length}`],
     ['tracks', 'music-note', 'Tracce', `${songs.length}`],
-    ['favorites', 'heart', 'Preferiti', indexReady ? `${favoriteSongs.length}` : '…'],
+    ['favorites', 'heart', 'Preferiti', favoriteSongs ? `${favoriteSongs.length}` : '…'],
     ['playlists', 'playlist-music', 'Playlist', `${playlists.length}`],
     ['radio', 'radio', 'Radio Internet', `${radios.length}`],
     ['years', 'calendar-range', 'Anni', indexReady ? `${years.length}` : '…'],
@@ -2240,7 +2244,7 @@ function LibraryScreen({
         />
       )}
       {mode === 'favorites' && (
-        !indexReady ? <LoadingState text="Preparazione preferiti…" /> : favoriteSongs.length
+        !favoriteSongs ? <LoadingState text="Preparazione preferiti…" /> : favoriteSongs.length
           ? <CollectionPager
               items={favoriteSongs}
               pageSize={100}
