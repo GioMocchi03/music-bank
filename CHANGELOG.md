@@ -3,6 +3,15 @@
 Release pubbliche: [GitHub Releases](https://github.com/GioMocchi03/music-bank/releases).
 Il numero di build Android è distinto dalla versione leggibile.
 
+## 1.3.24 — 2026-12-16 · build 38
+
+### Corretto
+
+I Preferiti compaiono appena sono disponibili i brani, anche mentre la ricerca
+sta ancora preparando il suo indice. Su Android e iOS, Music Bank attende che
+la scrittura dei file sia completa prima di rileggere la libreria. Questo evita
+errori di lettura durante la sincronizzazione.
+
 ## 1.3.23 — 2026-12-14 · build 37
 
 ### Aggiunto
