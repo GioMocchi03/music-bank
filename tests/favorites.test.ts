@@ -22,3 +22,11 @@ test('filtra parole su più campi mantenendo il criterio selezionato', () => {
     assert.deepEqual(filterFavorites(sorted, 'brano').map((song) => song.id), ['b', 'a']);
   }
 });
+
+test('ricerca titoli e artisti in alfabeti diversi senza scartare la query', () => {
+  const track = { id: 'jp', title: '夜の歌', artist: '東京' };
+  const songs = [...favorites, track];
+  assert.deepEqual(filterFavorites(songs, '夜の歌'), [track]);
+  assert.deepEqual(filterFavorites(songs, '東京'), [track]);
+  assert.deepEqual(filterFavorites(songs, 'Москва'), []);
+});

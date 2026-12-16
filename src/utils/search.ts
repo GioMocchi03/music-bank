@@ -12,7 +12,7 @@ export function normalizeSearchText(value: string): string {
     .replace(/[\u0300-\u036f]/g, '')
     .toLocaleLowerCase('it')
     .replace(/[’'`]/g, ' ')
-    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
     .trim();
 }
 
