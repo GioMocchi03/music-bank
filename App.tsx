@@ -126,6 +126,7 @@ type LibraryMode =
   | 'radio'
   | 'offline';
 type SettingsSection = 'hub' | 'server' | 'playback' | 'offline' | 'interface' | 'sync' | 'updates' | 'about' | 'report';
+const repeatLabels: Record<RepeatMode, string> = { none: 'disattivata', one: 'brano', all: 'coda' };
 type Detail =
   | { type: 'album'; id: string }
   | { type: 'artist'; id: string }
@@ -1412,7 +1413,7 @@ function MusicBankApp() {
                 `Server ${connected ? 'connesso' : 'disconnesso'} · Sync ${busy ? 'in corso' : 'inattiva'}`,
                 `Libreria ${songs.length} brani · Offline ${offlineTracks.length} · Download ${downloadsBusy ? 'in corso' : 'inattivi'}`,
                 `Player ${playerStatus.playing ? 'attivo' : 'fermo'} · Coda ${queue.length} · Velocità ${player.playbackRate}×`,
-                `Shuffle ${shuffle ? 'sì' : 'no'} · Ripetizione ${repeat} · Preferisci offline ${preferences.preferOffline ? 'sì' : 'no'}`,
+                `Casuale ${shuffle ? 'sì' : 'no'} · Ripetizione ${repeatLabels[repeat]} · Preferisci offline ${preferences.preferOffline ? 'sì' : 'no'}`,
               ].join('\n')}
             />
           ) : tab === 'settings' ? (
