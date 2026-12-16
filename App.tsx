@@ -23,6 +23,7 @@ import {
 } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   AppState,
   BackHandler,
   Image,
@@ -1184,7 +1185,9 @@ function MusicBankApp() {
       return;
     }
     if (!bootstrapReady || syncInFlightRef.current || disconnectingRef.current) {
-      setMessage('Attendi il completamento del caricamento della libreria prima di modificare i preferiti.');
+      const notice = 'Attendi il caricamento della libreria, poi riprova a modificare i preferiti.';
+      if (Platform.OS === 'web') window.alert(notice);
+      else Alert.alert('Libreria in aggiornamento', notice);
       return;
     }
     const syncedAt = lastFullSyncAtRef.current;
