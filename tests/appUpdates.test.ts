@@ -67,7 +67,7 @@ function setup(platform: 'android' | 'web') {
     require: (id: keyof typeof mocks) => mocks[id] ?? require(id),
     Modal: 'Modal', View: 'View', Pressable: 'Pressable', SafeAreaView: 'SafeAreaView', Text: 'Text',
     MaterialCommunityIcons: 'Icon', styles: {}, lime: '#D6FF4B',
-    openGithubRelease: async (url: string) => { calls.push(url); },
+    openGithubPage: async (url: string) => { calls.push(url); },
   });
   function Harness() {
     latest = exports.useAppUpdates();
