@@ -30,3 +30,8 @@ test('ricerca titoli e artisti in alfabeti diversi senza scartare la query', () 
   assert.deepEqual(filterFavorites(songs, '東京'), [track]);
   assert.deepEqual(filterFavorites(songs, 'Москва'), []);
 });
+
+test('riconosce varianti dell’apostrofo nel nome artista', () => {
+  const song = { id: 'd', title: 'Lady', artist: 'D’Angelo' };
+  assert.deepEqual(filterFavorites([song], 'DʼAngelo'), [song]);
+});

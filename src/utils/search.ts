@@ -11,7 +11,7 @@ export function normalizeSearchText(value: string): string {
     .normalize('NFD')
     .replace(/[\u0300-\u036f\ufe00-\ufe0f\u{e0100}-\u{e01ef}]/gu, '')
     .toLocaleLowerCase('it')
-    .replace(/[’'`]/g, ' ')
+    .replace(/[ʼ’'`]/g, ' ')
     .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
     .trim();
 }
