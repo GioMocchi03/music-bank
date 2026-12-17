@@ -1,8 +1,8 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { Linking, Platform } from 'react-native';
 
-export function openGithubRelease(url: string): Promise<void> {
+export function openGithubPage(url: string): Promise<void> {
   return Platform.OS === 'web' && isTauri()
-    ? invoke<void>('open_github_release', { url })
+    ? invoke<void>('open_github_page', { url })
     : Linking.openURL(url);
 }

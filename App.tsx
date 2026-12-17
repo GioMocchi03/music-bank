@@ -98,7 +98,10 @@ import {
   PRIVATE_RELEASES_URL,
 } from './src/updates/githubUpdates';
 import { useAppUpdates } from './src/updates/useAppUpdates';
-import { openGithubRelease } from './src/updates/openGithubRelease';
+import { openGithubPage } from './src/openGithubPage';
+import { isTauri } from '@tauri-apps/api/core';
+import { updateId } from 'expo-updates';
+import { bugReportUrl } from './src/bugReport';
 import {
   isAlbumFolderPlaylist,
   isPlaylistOwnedBy,
@@ -122,7 +125,8 @@ type LibraryMode =
   | 'years'
   | 'radio'
   | 'offline';
-type SettingsSection = 'hub' | 'server' | 'playback' | 'offline' | 'interface' | 'sync' | 'updates' | 'about';
+type SettingsSection = 'hub' | 'server' | 'playback' | 'offline' | 'interface' | 'sync' | 'updates' | 'about' | 'report';
+const repeatLabels: Record<RepeatMode, string> = { none: 'disattivata', one: 'brano', all: 'coda' };
 type Detail =
   | { type: 'album'; id: string }
   | { type: 'artist'; id: string }
@@ -1402,6 +1406,15 @@ function MusicBankApp() {
                 artists: artists.length,
                 genres: genres.length,
               }}
+            />
+          ) : tab === 'settings' && settingsSection === 'report' ? (
+            <BugReportScreen
+              diagnostics={[
+                `Server ${connected ? 'connesso' : 'disconnesso'} · Sync ${busy ? 'in corso' : 'inattiva'}`,
+                `Libreria ${songs.length} brani · Offline ${offlineTracks.length} · Download ${downloadsBusy ? 'in corso' : 'inattivi'}`,
+                `Player ${playerStatus.playing ? 'attivo' : 'fermo'} · Coda ${queue.length} · Velocità ${player.playbackRate}×`,
+                `Casuale ${shuffle ? 'sì' : 'no'} · Ripetizione ${repeatLabels[repeat]} · Preferisci offline ${preferences.preferOffline ? 'sì' : 'no'}`,
+              ].join('\n')}
             />
           ) : tab === 'settings' ? (
             <SettingsScreen
@@ -2958,6 +2971,7 @@ function SettingsScreen({
       title: 'Dettagli',
       rows: [
         ['about', 'information-outline', 'Dettagli applicazione', `Music Bank ${APP_VERSION} · client Subsonic`],
+        ['report', 'bug-outline', 'Segnala un problema', 'Descrivi il bug e controlla i dati tecnici'],
       ],
     },
   ];
@@ -3004,7 +3018,7 @@ function UpdateNotice({ updates, onOpenSettings }: {
           </Text>
           {noticeRelease && (
             <Pressable accessibilityRole="button" style={styles.actionRow} onPress={() => {
-              void openGithubRelease(noticeRelease.url).then(close).catch(() => setOpenFailed(true));
+              void openGithubPage(noticeRelease.url).then(close).catch(() => setOpenFailed(true));
             }}>
               <MaterialCommunityIcons name="github" size={22} color={lime} />
               <Text style={styles.actionText}>Scarica la versione {noticeRelease.version} da GitHub</Text>
@@ -3030,12 +3044,77 @@ function UpdateNotice({ updates, onOpenSettings }: {
   );
 }
 
+function BugReportScreen({ diagnostics }: { diagnostics: string }) {
+  const [title, setTitle] = useState('');
+  const [steps, setSteps] = useState('');
+  const [includeDetails, setIncludeDetails] = useState(true);
+  const [error, setError] = useState('');
+  const version = APP_VERSION + (Platform.OS === 'android' ? ` (build ${APP_BUILD})` : '')
+    + (updateId ? ` · OTA ${updateId}` : '');
+  const device = Platform.OS === 'web'
+    ? (isTauri() ? 'Desktop (Tauri)' : 'Web')
+    : Platform.OS === 'android' ? `Android API ${Platform.Version}` : `iOS ${Platform.Version}`;
+  const ready = !!title.trim() && !!steps.trim();
+
+  async function openReport() {
+    setError('');
+    try {
+      const url = bugReportUrl(title, steps, version, device, includeDetails ? diagnostics : '');
+      if (url.length > 2000) {
+        setError('Testo troppo lungo per il link. Accorcialo e aggiungi i dettagli su GitHub.');
+        return;
+      }
+      await openGithubPage(url);
+    } catch {
+      setError('Impossibile aprire GitHub. Controlla il browser e riprova.');
+    }
+  }
+
+  return (
+    <ScrollView contentContainerStyle={styles.settingsScroll} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+      <View>
+        <Text style={styles.fieldLabel}>Titolo</Text>
+        <View style={styles.inputWrap}>
+          <TextInput accessibilityLabel="Titolo" value={title} onChangeText={setTitle} maxLength={100}
+            style={styles.input} placeholder="Es. I preferiti non si caricano" placeholderTextColor="#85838F" />
+        </View>
+      </View>
+      <View>
+        <Text style={styles.fieldLabel}>Come riprodurre il problema</Text>
+        <TextInput accessibilityLabel="Come riprodurre il problema" multiline value={steps} onChangeText={setSteps}
+          style={styles.reportDetails} placeholderTextColor="#85838F"
+          placeholder="Quali passaggi hai seguito? Cosa ti aspettavi e cosa è successo invece?" />
+      </View>
+      <View style={styles.settingsActionGroup}>
+        <Text style={styles.settingsGroupTitle}>Dati tecnici</Text>
+        <Text style={styles.settingsRowTitle}>Music Bank {version} · {device}</Text>
+        <SettingsActionRow icon="pulse" title="Allega stato dell’app" subtitle="Dati attuali di libreria e player"
+          switchValue={includeDetails} onPress={() => setIncludeDetails(!includeDetails)} />
+        {includeDetails && <Text style={styles.reportPreview}>{diagnostics}</Text>}
+      </View>
+      <View style={styles.updateCard}>
+        <Text style={styles.settingsRowTitle}>Segnalazione pubblica</Text>
+        <Text style={styles.updateHelp}>
+          Aprirai una bozza su GitHub. Accedi e conferma lì per pubblicarla e richiedere l’analisi automatica.
+          Evita password, token, indirizzi del server e dati personali.
+        </Text>
+        <Pressable accessibilityRole="button" disabled={!ready} style={[styles.primaryButton, !ready && styles.buttonDisabled]}
+          onPress={() => void openReport()}>
+          <MaterialCommunityIcons name="open-in-new" size={18} color="#10130B" />
+          <Text style={styles.primaryButtonText}>Continua su GitHub</Text>
+        </Pressable>
+        {!!error && <Text accessibilityRole="alert" style={styles.reportPreview}>{error}</Text>}
+      </View>
+    </ScrollView>
+  );
+}
+
 function UpdateSettings({ updates }: { updates: ReturnType<typeof useAppUpdates> }) {
   const { release, githubChecking, githubStatus, checkGithub, otaEnabled, otaAvailable, otaPending, otaApplying, otaStatus, applyOta } = updates;
   const [openFailed, setOpenFailed] = useState(false);
   function openRelease(url: string) {
     setOpenFailed(false);
-    void openGithubRelease(url).catch(() => setOpenFailed(true));
+    void openGithubPage(url).catch(() => setOpenFailed(true));
   }
   return (
     <View style={styles.settingsActionGroup}>
@@ -4326,6 +4405,7 @@ function settingsSectionTitle(section: SettingsSection): string {
     interface: 'Interfaccia',
     sync: 'Sync manager',
     updates: 'Aggiornamenti',
+    report: 'Segnala un problema',
     about: 'Dettagli',
   };
   return titles[section];
@@ -4533,6 +4613,8 @@ const styles = StyleSheet.create({
   connectionScroll: { paddingHorizontal: 28, paddingBottom: 120 },
   settingsScroll: { paddingHorizontal: 28, paddingBottom: 140, gap: 26 },
   settingsActionGroup: { gap: 8 },
+  reportDetails: { minHeight: 140, borderRadius: 16, borderWidth: 1, borderColor: '#302E38', backgroundColor: '#0E0F14', padding: 15, color: '#F0EFF3', fontSize: 14, textAlignVertical: 'top' },
+  reportPreview: { color: '#B5B2BF', fontSize: 12, lineHeight: 19, marginTop: 8 },
   updateCard: { borderRadius: 20, padding: 18, backgroundColor: '#15141B', borderWidth: 1, borderColor: '#292731' },
   updateHelp: { color: '#85838F', fontSize: 11, lineHeight: 17, marginTop: 7, marginBottom: 14 },
   settingsGroupTitle: { color: lime, fontSize: 12, fontWeight: '900', letterSpacing: 1.5, marginBottom: 4 },
