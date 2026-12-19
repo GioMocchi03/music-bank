@@ -31,7 +31,7 @@ jobs:
       - name: Install SDK components
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "build-tools;35.0.0" "ndk;27.1.12297006" "cmake;3.22.1"
       - run: npm run build:android
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: music-bank-unsigned-for-verification-only
           path: android/app/build/outputs/apk/release/app-release-unsigned.apk
